@@ -7,8 +7,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visib
 button:disabled{opacity:.35;cursor:default}
 svg:not(#curve){width:18px;height:18px;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round;stroke-linecap:round;fill:none;flex:none}
 
-.segments,.tools,.legend,.legend>span,.reading,.stats,.transport,.playBtns,.times,.foot,.phase,.views,.viewGroup,.viewActions,h3{display:flex;align-items:center}
-.tools,.reading,.times,.foot{justify-content:space-between}
+.segments,.tools,.legend,.legend>span,.stats,.transport,.playBtns,.times,.foot,.phase,.views,.viewGroup,.viewActions,h3{display:flex;align-items:center}
+.tools,.times,.foot{justify-content:space-between}
 .segments{gap:3px;padding:4px;background:#edf1f6;border-radius:10px;line-height:1.3}
 .segments button{height:34px;color:#526277;font-size:14px;padding:0 16px;min-width:60px}
 .segments button[aria-pressed=true]{background:white;color:var(--blue);box-shadow:0 1px 4px #12274718,0 0 0 1px #14274006;font-weight:600}
@@ -37,17 +37,17 @@ h3 svg:not(#curve){height:21px;width:21px;color:var(--blue);stroke-width:2}
 .check svg:not(#curve){width:14px;height:14px}
 .action[aria-pressed=true] .check{display:block}
 #description{font-size:13px;line-height:1.8;color:var(--muted);margin:16px 0 0;min-height:47px}
-.horizon{border-top:1px solid var(--line);margin-top:clamp(18px,4vh,48px);padding-top:clamp(18px,3.6vh,40px)}
-.reading{justify-content:flex-start;align-items:baseline;gap:13px;margin:clamp(10px,2vh,24px) 0 9px;font-size:15px;color:#54647a}
-#hms{font-size:14px;padding-left:13px;border-left:1px solid var(--border);line-height:1}
+
+
+
 strong{font-family:Inter,"SF Pro Display",Arial,sans-serif;font-weight:600}
-#hval{font-size:30px;letter-spacing:-1px;color:var(--ink)}
+
 input[type=range]{--at:100%;appearance:none;-webkit-appearance:none;width:100%;display:block;height:22px;background:linear-gradient(to right,var(--blue) 0%,var(--blue) var(--at),#dee6f0 var(--at),#dee6f0 100%) no-repeat center/100% 5px;border:0;outline-offset:1px;padding:0}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:15px;background:white;border:4px solid var(--blue);box-shadow:0 1px 4px #2563eb45;border-radius:50%}
 input[type=range]::-moz-range-thumb{width:8px;height:8px;background:white;border:4px solid var(--blue);border-radius:50%;box-shadow:0 1px 4px #2563eb45}
-.ticks,.timeTicks{position:relative;margin:0 8px;height:22px;color:#75849a;font-size:12px;line-height:20px}
-.ticks button,.timeTicks button{position:absolute;transform:translateX(-50%);min-width:20px;padding:1px 3px;font:inherit}
-.ticks .active{color:var(--blue);font-weight:600}
+.timeTicks{position:relative;margin:0 8px;height:22px;color:#75849a;font-size:12px;line-height:20px}
+.timeTicks button{position:absolute;transform:translateX(-50%);min-width:20px;padding:1px 3px;font:inherit}
+
 .stage{position:relative;min-width:0;isolation:isolate;overflow:hidden;background:linear-gradient(#fcfdff,#f1f5fb)}
 #scene,#viewport{width:100%;height:100%;display:block;touch-action:none}
 #scene{position:absolute;inset:0;cursor:grab;z-index:-1}
@@ -112,8 +112,8 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
 :host{--pad:17px}.model{font-size:13px}.action{font-size:14px;gap:7px}.stats div+div{padding-left:7%}
 }
 @media(max-height:800px){
-:host{--gap:14px}aside{padding-top:20px;padding-bottom:20px}.horizon{margin-top:20px;padding-top:18px}
-.reading{margin:10px 0 4px}.value{margin-top:17px}#description{margin-top:12px}
+:host{--gap:14px}aside{padding-top:20px;padding-bottom:20px}
+.value{margin-top:17px}#description{margin-top:12px}
 .workspace{height:clamp(444px,calc(100svh - 75px - 62px - 91px - 50px),545px)}
 .tools{height:62px}.transport{height:91px}.foot{padding:12px 2px}.views{bottom:13px}.stats{margin-top:14px;padding-top:13px}
 }
@@ -142,7 +142,7 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
 .timeTicks{display:none}#toggle{width:38px;height:38px}.times{font-size:12px}.segments button{font-size:12px;height:29px}#speeds button{min-width:43px;height:27px}
 .lab:not(.max) .settings,.lab:not(.max) .metrics{grid-column:1/3;border-right:none}
 #sceneList{flex-direction:row}h3{font-size:15px}.action{padding:6px;font-size:13px;gap:5px}.action img{width:29%}
-#description{min-height:0}.horizon{margin-top:14px;padding-top:14px}.horizon h3{float:left;padding-top:6px}.reading{margin:0 0 8px;justify-content:flex-end}#hval{font-size:22px}
+#description{min-height:0}
 .metrics{border-top:1px solid var(--line)}.stats{padding-top:12px}.value{margin:12px 0}
 .select{margin-top:10px}#axes{display:none}.foot{font-size:11px}
 }
@@ -151,12 +151,12 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
  .workspace{grid-template-rows:minmax(0,1fr)}
  .workspace>*{min-height:0}
  .settings{justify-content:space-between}
- .horizon{margin-top:0}
+
  :host{--gap:clamp(13px,2vh,27px)}
  .action{height:clamp(65px,9vh,104px)}
  #description{margin-top:12px}
- .reading{line-height:1.25;margin:13px 0 6px}
- .horizon{padding-top:clamp(14px,2.75vh,34px)}
+
+
  .metrics{padding-bottom:clamp(20px,3vh,36px)}
  #plot{min-height:0}
  .value{margin-top:clamp(14px,2.4vh,32px)}
@@ -167,8 +167,8 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
  .lab.max .workspace{min-height:0}
 }
 @media(min-width:871px) and (max-height:865px){
- aside{padding-block:20px}.stats strong{margin-top:4px}.reading{margin:10px 0 5px}#description{font-size:12.5px;line-height:1.65;min-height:41px}
- .horizon{padding-top:14px}.action{height:clamp(62px,8.7vh,72px)}
+ aside{padding-block:20px}.stats strong{margin-top:4px}#description{font-size:12.5px;line-height:1.65;min-height:41px}
+ .action{height:clamp(62px,8.7vh,72px)}
  #sceneList{gap:9px}
  .workspace{min-height:435px}
 }
@@ -181,7 +181,7 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
  #sceneList{min-height:0;flex:1;display:grid;grid-template-rows:repeat(5,minmax(0,1fr));gap:clamp(5px,1vh,12px)}
  .action{height:100%;min-height:0;padding:4px 10px 4px 7px}
  .action img{min-height:0}
- .horizon{flex:none}
+
 }
 @media(max-width:870px){#sceneList{display:grid;grid-template-columns:1fr 1fr;gap:6px}.action{height:52px}.action img{width:23%}}
 @media(max-width:550px){.action img{display:none}.action{height:37px;justify-content:center}.action .check{display:none!important}}
@@ -214,8 +214,8 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  .lab:not(.max) .workspace{grid-template-columns:218px minmax(0,1fr) 270px;height:clamp(414px,calc(100svh - 433px),580px);min-height:0}
  aside{padding-block:23px}
  .sceneBlock{margin-bottom:14px}
- .horizon{padding-top:16px}
- .reading{margin:10px 0 4px}
+
+
  #sceneList{gap:7px}
  #plot{min-height:0}
 }
@@ -226,10 +226,10 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  .foot{padding-top:9px}
  .lab:not(.max) .workspace{height:clamp(391px,calc(100svh - 355px),490px)}
  aside{padding-block:15px}
- .horizon{padding-top:10px}
- .reading{margin:5px 0 0}
+
+
  #sceneList{gap:5px}
- #hval{font-size:25px}
+
  .sceneBlock{margin-bottom:10px}
  .views{bottom:10px}
 }
@@ -301,3 +301,4 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  .transport{gap:3px 4px}
  .views button{min-width:30px;padding-inline:5px}
 }
+@media(min-width:871px){.settings .sceneBlock{margin-bottom:0}.settings #sceneList{gap:clamp(7px,1vh,13px)}}

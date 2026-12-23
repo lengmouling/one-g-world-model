@@ -7,7 +7,7 @@ const host=root.host;
 const tr=(zh,en)=>isEnglish()?en:zh;
 const strings={
  '机器人平台':'Robot platform','仿真真值':'Simulation','模型预测':'Prediction','显示模式':'View',
- '同帧叠合':'Overlay','多步残影':'Forecast trail','动作场景':'Motion','预测步长':'Horizon','步':'steps',
+ '同帧叠合':'Overlay','多步残影':'Forecast trail','动作场景':'Motion','步':'steps',
  '三维运动对照':'3D comparison','拖动旋转，滚轮或双指缩放':'Drag to orbit. Click, then scroll to zoom.',
  '重置视角':'Reset view','放大视口':'Expand','还原视口':'Restore','正视':'Front','侧视':'Side','跟随':'Follow',
  '相机方向':'Camera','载入机器人与轨迹…':'Loading motion…','预测误差':'Prediction error','误差指标':'Metric',
@@ -147,6 +147,35 @@ function init3D(){
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();play(false);message(tr('3D 上下文中断，等待恢复…','Restoring 3D view…'))});
  canvas.addEventListener('webglcontextrestored',()=>{message('');draw()});
 }
+// Classify the original rigid parts. Local masks stay attached to each moving link.
+function surface(robot,name,c){
+ const alloy=[0xd6dce4,.34,.38], white=[0xf3f5f8,.42,.09], rubber=[0x20242b,.67,.06];
+ let finish,mask='';
+ if(robot==='h2'){
+  finish=/ankle_pitch|waist_|head_pitch|wrist_yaw|hip_pitch|shoulder_pitch/.test(name)?rubber:alloy;
+  if(name.includes('head_yaw'))mask='vLink.x > 0.046 && vLink.z < 0.04';
+ }else if(robot==='x2'){
+  finish=c<.42||name==='pelvis'?rubber:white;
+  if(name.includes('ankle_roll')){
+   finish=[0xffbf0b,.43,.06];mask='vLink.z < -0.058';
+  }
+  if(name.includes('head_pitch')){
+   finish=white;mask='vLink.z < 0.052 && vLink.x > -0.014';
+  }
+ }else finish=c<.42?[0x28303b,.46,.25]:[c>.75?0xe7ecf2:0xdde3ea,.54,.18];
+ const [color,roughness,metalness]=finish;
+ const material=new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide});
+ if(mask){
+  material.customProgramCacheKey=()=>mask;
+  material.onBeforeCompile=program=>{
+   const varying='varying vec3 vLink;\n';
+   program.vertexShader=varying+program.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLink=position;');
+   program.fragmentShader=varying+program.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n if('+mask+') diffuseColor.rgb=vec3(.008,.011,.016);')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n if('+mask+') roughnessFactor='+(name.includes('ankle')?'0.8':'0.22')+';');
+  };
+ }
+ return material;
+}
 async function getModel(b){
  if(modelCache.has(b))return modelCache.get(b);
  let buf=await unpack(b),meta=INDEX[b],root=new T.Group(),ghost=new T.Group();
@@ -156,8 +185,7 @@ async function getModel(b){
   geom.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,part.off,part.n*3),3));
   geom.setIndex(new T.BufferAttribute(new (part.indexBytes===4?Uint32Array:Uint16Array)(buf,part.off+part.n*12,part.idx),1));
   geom.computeVertexNormals();geom.computeBoundingSphere();
-  const dark=part.c<.42;
-  const mat=new T.MeshStandardMaterial({color:dark?0x28303b:(part.c>.75?0xe7ecf2:0xdde3ea),roughness:dark?.46:.54,metalness:dark?.25:.18,side:T.DoubleSide});
+  const mat=surface(b,nodes[part.node].name,part.c);
   const mesh=new T.Mesh(geom,mat),holo=new T.Mesh(geom,shade);
   for(const x of [mesh,holo]){x.matrixAutoUpdate=false;x.frustumCulled=false}
   root.add(mesh);ghost.add(holo);return {...part,mesh,holo};
@@ -317,10 +345,6 @@ async function change(b,clip){
   if(again)play(true);
  }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
 }
-function setStep(h){
- if(state.data){cancelReturn();leaveStream()}
- state.h=+h;refresh()
-}
 function setSpeed(speed){state.speed=Number(speed);stream.speed(state.speed);mark('[data-speed]','speed',state.speed)}
 function limit(){return lastTick(state.data,state.mode,state.h)}
 function setMode(mode){
@@ -422,9 +446,6 @@ function fill(el){
 }
 function refresh(){
  const {data,h,metric}=state;
- $('hval').textContent=h;$('hms').textContent=h*20+' ms';$('forecast').textContent='+'+h+' 步';
- $('steps').value=h;fill($('steps'));
- root.querySelectorAll('[data-step]').forEach(e=>e.classList.toggle('active',Number(e.dataset.step)===h));
  if(!data)return;
  state.path=followPath(data,h,state.mode);
  const offset=state.mode==='trail'?0:h;
@@ -509,8 +530,6 @@ function draw(paint=true){
 function handleInput(){
  buttons('[data-robot]','robot',b=>{if(state.b!==b||loadingRequest)change(b,state.clip)});
  buttons('[data-angle]','angle',setAngle);buttons('[data-speed]','speed',setSpeed);buttons('[data-mode]','mode',setMode);
- $('stepsTicks').innerHTML=[1,8,16,24,32].map(i=>'<button data-step="'+i+'" style="left:'+((i-1)*100/31)+'%">'+i+'</button>').join('');
- buttons('[data-step]','step',setStep);$('steps').oninput=e=>setStep(e.target.value);
  $('timeline').oninput=e=>seek(+e.target.value);
  $('toggle').onclick=()=>play(!state.running);$('back').onclick=()=>seek(state.t-1);$('forward').onclick=()=>seek(state.t+1);
  $('metric').onchange=e=>{state.metric=+e.target.value;refresh()};
@@ -563,7 +582,7 @@ function handleInput(){
 }
 
 host.setAttribute('aria-busy','true');$('lab').inert=true;
-init3D();handleInput();resize();setMode('trail');setSpeed(state.speed);setStep(32);
+init3D();handleInput();resize();setMode('trail');setSpeed(state.speed);
 updateLocale();
 const requested=new URLSearchParams(location.search).get('motion');
 const initial=Object.hasOwn(INDEX.g1.traces,'g1-'+requested)?requested:'move0';
