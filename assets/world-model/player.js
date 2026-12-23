@@ -75,7 +75,13 @@ async function track(id,b,priority='high'){
 }
 const scene=new T.Scene(), rigScene=new T.Scene(), camera=new T.PerspectiveCamera(31,1,.015,75);
 camera.up.set(0,0,1);
-const view={theta:Math.PI/4,el:.145,zoom:1,follow:true,x:0,y:0};
+// Orbit theta is clockwise. Project the displayed pelvis's local +X onto the floor.
+const offsets={front:0,side:Math.PI/2,angle:Math.PI/4};
+function heading(p){
+ const [, , ,w,x,y,z]=p;
+ return Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
+}
+const view={preset:null,theta:Math.PI/4,el:.145,zoom:1,follow:true,x:0,y:0};
 let renderer, target, screenScene, screenCamera, screenMat, floor, W=0,H=0,dpr=1;
 // Composite lit geometry once per pose, with an independent depth buffer per time.
 const shade=new T.MeshPhongMaterial({color:0x0997ff,specular:0x286996,shininess:14,emissive:0x001647,side:T.DoubleSide});
@@ -274,6 +280,7 @@ function render3D(f=0){
  }
  let dist=trail||idle?12:distance;
  let r=dist*Math.cos(v.el);
+ if(v.preset)v.theta=offsets[v.preset]-heading(p);
  cam.position.set(cx+r*Math.cos(v.theta),cy-r*Math.sin(v.theta),cz+dist*Math.sin(v.el));
  cam.lookAt(cx,cy,cz);cam.updateMatrixWorld();axes(cam);
  u.num.value=trail?num*2:0;
@@ -312,14 +319,17 @@ const buttons=(selector,name,action)=>root.querySelectorAll(selector).forEach(b=
 function message(s){$('message').textContent=s;$('message').hidden=!s}
 function setAngle(angle){
  cancelReturn();leaveStream();
- view.theta=({front:0,side:Math.PI/2,angle:Math.PI/4})[angle];view.el=angle==='angle'?.145:.065;
+ view.preset=angle;
+ view.follow=true;
+ $('follow').setAttribute('aria-pressed','true');
+ view.el=angle==='angle'?.145:.065;
  mark('[data-angle]','angle',angle);draw()
 }
 function reset(render=true){
  if(!state.data)return;
- view.zoom=DEFAULT_ZOOM;view.follow=true;
+ view.preset=null;view.zoom=DEFAULT_ZOOM;view.follow=true;
  const q=state.model.meta.standby.pose;
- const yaw=Math.atan2(2*(q[3]*q[6]+q[4]*q[5]),1-2*(q[5]*q[5]+q[6]*q[6]));
+ const yaw=heading(q);
  $('follow').setAttribute('aria-pressed','true');view.theta=state.idle?-yaw:-state.data.yaw*Math.PI/180;view.el=state.idle?.10:Math.PI/18;mark('[data-angle]','angle','');if(render)draw()
 }
 function setScenes(b,clip){
@@ -368,7 +378,7 @@ async function change(b,clip){
   const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   chart=null;
   Object.assign(state,{b,clip,t,model,data,max});
-  loadingRequest=false;reset(false);refresh();message('');
+  loadingRequest=false;if(!view.preset)reset(false);refresh();message('');
   host.dataset.ready=data.id;
   if(again)play(true);
  }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
@@ -384,7 +394,7 @@ function setMode(mode){
  mark('[data-mode]','mode',mode);
  if(!state.data)return;
  if(wasEnd)state.t=limit();
- if(switched)reset(false);
+ if(switched&&!view.preset)reset(false);
  refresh();
 }
 let resetTimer=0, fadeTimer=0, position=0;
@@ -428,7 +438,7 @@ function leaveStream(){
  }else stream.stop();
 }
 function fixedCamera(){
- return state.mode==='trail'&&state.h===32&&view.follow&&view.zoom===DEFAULT_ZOOM&&
+ return !view.preset&&state.mode==='trail'&&state.h===32&&view.follow&&view.zoom===DEFAULT_ZOOM&&
         view.theta===-state.data.yaw*Math.PI/180&&view.el===Math.PI/18&&W/H>=.91&&W/H<=2;
 }
 function maybeStartMedia(){
@@ -444,7 +454,7 @@ function play(run){
  }
  if(state.idle||state.t>=limit()){
   const idle=state.idle;setIdle(false);state.t=position=0;
-  if(idle)reset(false);
+  if(idle&&!view.preset)reset(false);
   draw(false);
  }
  if(!maybeStartMedia()){stream.stop();startWebGL()}
@@ -465,7 +475,7 @@ function tick(now){
 function seek(t){
  if(!state.data||loadingRequest)return;
  play(false);stream.stop();
- if(state.idle){setIdle(false);reset(false)}
+ if(state.idle){setIdle(false);if(!view.preset)reset(false)}
  state.t=position=clamp(Math.round(t),0,limit());draw()
 }
 function fill(el){
@@ -557,6 +567,9 @@ function handleInput(){
   if(!state.data)return;
   cancelReturn();leaveStream();
   let p=state.idle?state.model.meta.standby.pose:state.data.truth(playbackFrame(state).actual);
+  if(view.follow&&view.preset){
+   view.preset=null;mark('[data-angle]','angle','');
+  }
   view.x=p[0];view.y=p[1];view.follow=!view.follow;$('follow').setAttribute('aria-pressed',view.follow);draw()
  };
  function expand(){cancelReturn();leaveStream();const yes=$('lab').classList.toggle('max'),b=$('expandView');b.innerHTML=icon(yes?'shrink':'expand');host.toggleAttribute('expanded',yes);b.title=localize(yes?'还原视口':'放大视口');b.setAttribute('aria-label',b.title);resize()}
@@ -585,7 +598,7 @@ function handleInput(){
   cancelReturn();leaveStream();
   const prev=points.get(e.pointerId),p={x:e.clientX,y:e.clientY};
   if(points.size===1){
-   view.theta-=(p.x-prev.x)*.008;view.el=clamp(view.el+(p.y-prev.y)*.006,.024,1.4);
+   view.preset=null;view.theta-=(p.x-prev.x)*.008;view.el=clamp(view.el+(p.y-prev.y)*.006,.024,1.4);
    mark('[data-angle]','angle','');points.set(e.pointerId,p)
   }else{
    const old=pinch();points.set(e.pointerId,p);view.zoom=clamp(view.zoom*pinch()/Math.max(1,old),.46,3.4)
