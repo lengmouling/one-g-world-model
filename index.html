@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ONE-G · 世界模型预测</title>
+  <meta name="description" content="对照 G1、H2 和 X2 Ultra 的仿真动作与 MorphMimic 40K 世界模型连续 32 步的预测。">
+  <meta property="og:title" content="ONE-G · 世界模型预测">
+  <meta property="og:description" content="G1、H2、X2 Ultra · 5 个动作 · 32 步预测与仿真对照">
+  <meta property="og:image" content="https://lengmouling.github.io/one-g-world-model/assets/world-model/cover.jpg">
+  <link rel="icon" type="image/svg+xml" href="assets/brand/one-g-symbol.svg">
+  <link rel="stylesheet" href="site.css">
+  <script type="module" src="assets/world-model/entry.js?v=smooth-1x"></script>
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://xuanqisun.github.io/one-g-humanoid/" aria-label="ONE-G">
+      <img class="mark" src="assets/brand/one-g-mark.svg" width="905" height="905" alt="">
+      <img class="word" src="assets/brand/one-g-black.png" width="2112" height="971" alt="ONE-G">
+    </a>
+    <button id="language" type="button" aria-label="Switch to English">
+      <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2.5 12h19"/></svg>
+      <span>English</span>
+    </button>
+  </header>
+  <main id="world-model">
+    <div class="heading">
+      <div><p class="eyebrow">MORPHMIMIC · 40K</p>
+        <h1 data-en="World model prediction">世界模型预测</h1>
+      </div>
+      <p class="lede" data-en="Predict up to 32 steps (0.64 s) ahead. Select Overlay to compare simulated and predicted poses at the same instant.">从同一帧出发，最多预测 32 步（0.64 秒）。切换到「同帧叠合」，比较预测与仿真在同一时刻的姿态。</p>
+    </div>
+    <one-g-replay>
+      <div class="loading" role="status" data-en="Loading motion replay…">正在载入动作回放…</div>
+    </one-g-replay>
+    <noscript>请启用 JavaScript 查看交互回放，或<a href="assets/world-model/replay.mp4">观看三机录像</a>。</noscript>
+  </main>
+</body>
+</html>

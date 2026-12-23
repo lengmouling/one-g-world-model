@@ -1,0 +1,61 @@
+<svg aria-hidden="true" width="0" height="0" style="position:absolute">
+ <symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+ <symbol id="stack" viewBox="0 0 24 24"><path d="m8 5-6 7 6 7m5-14-6 7 6 7m5-14-6 7 6 7" transform="rotate(180 11 12)"/></symbol>
+ <symbol id="pose" viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m5 12 2.4-3L12 8l4 4h4M12 8l-2 6 4 2 1 5M10 14l-3 5H3"/></symbol>
+ <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.4"/><path d="M10 2h4m-2 6v5l3 1.6M19 4l1 1"/></symbol>
+ <symbol id="chart" viewBox="0 0 24 24"><path d="M3 3v17h18M6 14l4.2-5 4 3 6-7"/></symbol>
+ <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+ <symbol id="reset" viewBox="0 0 24 24"><path d="M4 5v5h5M4.3 10a8 8 0 1 1 .6 6"/></symbol>
+ <symbol id="expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5"/></symbol>
+ <symbol id="shrink" viewBox="0 0 24 24"><path d="M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path d="M7 4.7a.9.9 0 0 1 1.4-.8l12 7.3a1 1 0 0 1 0 1.6l-12 7.3a.9.9 0 0 1-1.4-.8Z" fill="currentColor" stroke="none"/></symbol>
+ <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4" stroke-linecap="round"/></symbol>
+ <symbol id="prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7Z" fill="currentColor" stroke-width="2.2"/></symbol>
+ <symbol id="next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l11 7-11 7Z" fill="currentColor" stroke-width="2.2"/></symbol>
+ <symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M2 12h4m12 0h4M12 2v4m0 12v4"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></symbol>
+ <symbol id="view" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+ <symbol id="ok" viewBox="0 0 24 24"><path d="m5 12 5 5L19 7" stroke-width="2.6"/></symbol>
+</svg>
+<section class="lab" id="lab">
+ <div class="tools">
+  <div class="segments" id="robots" role="group" aria-label="机器人平台"><button data-robot="g1">G1</button><button data-robot="h2">H2</button><button data-robot="x2">X2 Ultra</button></div>
+  <div class="legend"><span><i></i>仿真真值</span><span><i class="wm"></i>模型预测 <small id="forecast">+32 步</small></span></div>
+  <div class="segments" id="modes" role="group" aria-label="显示模式"><button data-mode="overlay"><svg><use href="#layers"/></svg>同帧叠合</button><button data-mode="trail"><svg><use href="#stack"/></svg>多步残影</button></div>
+ </div>
+ <div class="workspace">
+  <aside class="settings">
+   <div class="sceneBlock"><h3><svg><use href="#pose"/></svg>动作场景</h3>
+    <div id="sceneList" role="group" aria-label="动作场景"></div>
+
+   </div>
+   <div class="horizon">
+    <h3><svg><use href="#timer"/></svg>预测步长</h3>
+    <div class="reading"><span><strong id="hval">32</strong> 步</span><span id="hms">640 ms</span></div>
+    <input type="range" id="steps" min="1" max="32" value="32" aria-label="预测步长">
+    <div class="ticks" id="stepsTicks"></div>
+   </div>
+  </aside>
+  <section class="stage" id="stage" aria-label="三维运动对照">
+   <div id="scene"><canvas id="viewport" aria-label="拖动旋转，滚轮或双指缩放" tabindex="0"></canvas></div>
+   <div class="phase"><span id="statusDot"></span><span id="phase"></span></div>
+   <div class="viewActions"><button id="home" title="重置视角" aria-label="重置视角"><svg><use href="#reset"/></svg></button><button id="expandView" title="放大视口" aria-label="放大视口"><svg><use href="#expand"/></svg></button></div>
+   <canvas id="axes" width="144" height="144" aria-hidden="true"></canvas>
+   <div class="views"><div class="viewGroup" role="group" aria-label="相机方向"><button data-angle="front">正视</button><button data-angle="side">侧视</button><button data-angle="angle"><svg><use href="#view"/></svg>45°</button></div><button id="follow" aria-pressed="true"><svg><use href="#cross"/></svg>跟随</button></div>
+   <div id="message" role="status">载入机器人与轨迹…</div>
+  </section>
+  <aside class="metrics">
+   <h3><svg><use href="#chart"/></svg>预测误差</h3>
+   <label class="select"><select id="metric" aria-label="误差指标"><option value="0">全身平均位置误差</option><option value="1">骨盆位置误差</option><option value="2">关节平均角度误差</option><option value="3">双踝位置误差</option><option value="4">双腕位置误差</option></select><svg><use href="#down"/></svg></label>
+   <div class="value"><strong id="current">—</strong><span class="unit">cm</span></div>
+   <div id="plot"><svg id="curve" aria-label="预测误差随时间的变化" role="img"></svg></div>
+   <div class="stats"><div>平均值<strong><span id="mean">—</span> <em class="unit">cm</em></strong></div><div>95 分位<strong><span id="p95">—</span> <em class="unit">cm</em></strong></div></div>
+  </aside>
+ </div>
+ <div class="transport">
+  <div class="playBtns"><button id="back" title="上一帧（←）" aria-label="上一帧"><svg><use href="#prev"/></svg></button><button id="toggle" title="播放（空格）" aria-label="播放"><svg><use href="#play"/></svg></button><button id="forward" title="下一帧（→）" aria-label="下一帧"><svg><use href="#next"/></svg></button></div>
+  <div class="timeBlock"><div class="times"><span class="frames">Frame <b id="frame">—</b><span> / </span><span id="last">—</span></span><span><b id="seconds"></b><span id="endTime"></span></span></div>
+  <input type="range" id="timeline" min="0" max="517" value="0" aria-label="回放时间轴"><div class="timeTicks" id="timeTicks"></div></div>
+  <div class="segments" id="speeds" role="group" aria-label="播放速度"><button data-speed="0.25">0.25×</button><button data-speed="0.5">0.5×</button><button data-speed="1">1×</button></div>
+ </div>
+</section>
+<div class="foot"><span id="formula">同一时刻对照</span><span>MuJoCo · 50 Hz</span></div>
