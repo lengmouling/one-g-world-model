@@ -19,8 +19,8 @@ export function followPath(data,h,mode) {
  const trail=mode==='trail', n=data.n+(trail?h:0);
  const raw=new Float32Array(n*2), path=new Float32Array(n*2);
  for(let t=0;t<n;t++){
-  const a=data.truth(trail?t:t+h), b=trail?data.future(Math.min(t,data.n-1),h):a;
-  raw[2*t]=(a[0]+b[0])/2;raw[2*t+1]=(a[1]+b[1])/2;
+  const a=data.truth(trail?t:t+h);
+  raw[2*t]=a[0];raw[2*t+1]=a[1];
  }
  for(let t=0;t<n;t++){
   let norm=0;

@@ -1,8 +1,8 @@
-import {blendPose,followPath} from './motion.js';
+import {blendPose,followPath} from './motion.js?v=position1';
 import {createStream} from './playback.js?v=preload1';
 import {lastTick, playbackFrame} from './timing.js';
 
-export async function mount(root,INDEX,asset,isEnglish){
+export async function mount(root,INDEX,asset,isEnglish,playOnView){
 const host=root.host;
 const tr=(zh,en)=>isEnglish()?en:zh;
 const strings={
@@ -87,7 +87,7 @@ function heading(p){
  const [, , ,w,x,y,z]=p;
  return Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
 }
-const view={preset:null,theta:Math.PI/4,el:.145,zoom:1,follow:false,x:0,y:0};
+const view={preset:null,theta:Math.PI/4,el:.145,zoom:1,follow:true,x:0,y:0};
 let renderer, target, screenScene, screenCamera, screenMat, floor, W=0,H=0,dpr=1;
 // Composite lit geometry once per pose, with an independent depth buffer per time.
 const shade=new T.MeshPhongMaterial({color:0x0997ff,specular:0x286996,shininess:14,emissive:0x001647,side:T.DoubleSide});
@@ -286,7 +286,6 @@ function render3D(f=0){
  }
  let dist=trail||idle?12:distance;
  let r=dist*Math.cos(v.el);
- if(v.follow&&v.preset)v.theta=offsets[v.preset]-heading(p);
  cam.position.set(cx+r*Math.cos(v.theta),cy-r*Math.sin(v.theta),cz+dist*Math.sin(v.el));
  cam.lookAt(cx,cy,cz);cam.updateMatrixWorld();axes(cam);
  u.num.value=trail?num*2:0;
@@ -388,7 +387,7 @@ async function change(b,clip){
   Object.assign(state,{b,clip,t,model,data,max});
   loadingRequest=false;if(!view.preset)reset(false);else [view.x,view.y]=data.center;refresh();message('');
   host.dataset.ready=data.id;
-  if(again)play(true);
+  if(again&&requestedPlay)play(true);
  }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
  finally{clearTimeout(pending)}
 }
@@ -445,12 +444,12 @@ function leaveStream(){
   stream.stop();startWebGL()
  }else stream.stop();
 }
-function fixedCamera(){
- return !view.preset&&state.mode==='trail'&&state.h===32&&!view.follow&&view.x===state.data.center[0]&&view.y===state.data.center[1]&&view.zoom===DEFAULT_ZOOM&&
+function matchesVideoCamera(){
+ return !view.preset&&state.mode==='trail'&&state.h===32&&view.follow&&view.zoom===DEFAULT_ZOOM&&
         view.theta===-state.data.yaw*Math.PI/180&&view.el===Math.PI/18&&W/H>=.91&&W/H<=2;
 }
 function maybeStartMedia(){
- if(!fixedCamera()||!stream.start(state.t,state.speed))return false;
+ if(!matchesVideoCamera()||!stream.start(state.t,state.speed))return false;
  host.dataset.playback='video';return true;
 }
 function play(run){
@@ -578,9 +577,6 @@ function handleInput(){
    const p=state.idle?state.model.meta.standby.pose:state.path.subarray(2*state.t);
    view.x=p[0];view.y=p[1];
   }
-  if(view.follow&&view.preset){
-   view.preset=null;mark('[data-angle]','angle','');
-  }
   view.follow=!view.follow;$('follow').setAttribute('aria-pressed',view.follow);draw()
  };
  function expand(){cancelReturn();leaveStream();const yes=$('lab').classList.toggle('max'),b=$('expandView');b.innerHTML=icon(yes?'shrink':'expand');host.toggleAttribute('expanded',yes);b.title=localize(yes?'还原视口':'放大视口');b.setAttribute('aria-label',b.title);resize()}
@@ -633,6 +629,8 @@ await change('g1',initial);
 requestAnimationFrame(()=>requestAnimationFrame(warmReplays));
 $('lab').inert=false;host.removeAttribute('aria-busy');
 new MutationObserver(updateLocale).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-new IntersectionObserver(([entry])=>{if(!entry.isIntersecting&&state.running)play(false)}).observe(host);
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state.running)play(false)});
+playOnView($('stage'),()=>play(true),()=>{
+ if(state.running)play(false);
+ if(loadingRequest)requestedPlay=false;
+});
 }
