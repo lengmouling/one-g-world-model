@@ -27,5 +27,6 @@ body:has(one-g-replay[expanded]){overflow:hidden}
 @media(max-width:870px){
   body{width:calc(100% - 30px)}header{height:62px}.brand{width:86px}
   .heading{display:block;margin-bottom:18px}
-  h1{font-size:clamp(1.875rem,5.3vw,2.5rem)}.eyebrow{margin-bottom:5px}main{padding-top:12px}
+  h1{font-size:clamp(1.875rem,5.3vw,2.5rem);text-wrap:balance}
+  html:lang(zh) h1{font-size:min(7.6vw,clamp(1.875rem,5.3vw,2.5rem))}.eyebrow{margin-bottom:5px}main{padding-top:12px}
 }
