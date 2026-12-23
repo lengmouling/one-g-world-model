@@ -6,5 +6,5 @@ toggle.addEventListener('click', () => {
   toggle.querySelector('span').textContent = en ? '中文' : 'English';
   toggle.setAttribute('aria-label', en ? '切换至中文' : 'Switch to English');
   for (const [node,zh] of labels) node.textContent = en ? node.dataset.en : zh;
-  document.title = 'ONE-G · ' + document.querySelector('h1').textContent;
+  document.title = en ? 'ONE-G · World model prediction' : 'ONE-G · 世界模型预测';
 });
