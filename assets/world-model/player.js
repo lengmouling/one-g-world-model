@@ -76,7 +76,6 @@ async function track(id,b){
 const scene=new T.Scene(), rigScene=new T.Scene(), camera=new T.PerspectiveCamera(31,1,.015,75);
 camera.up.set(0,0,1);
 const view={theta:Math.PI/4,el:.145,zoom:1,follow:true,x:0,y:0};
-const light=(x,y,z,color,intensity)=>{let l=new T.DirectionalLight(color,intensity);l.position.set(x,y,z);scene.add(l);};
 let renderer, target, screenScene, screenCamera, screenMat, floor, W=0,H=0,dpr=1;
 // Composite lit geometry once per pose, with an independent depth buffer per time.
 const shade=new T.MeshPhongMaterial({color:0x0997ff,specular:0x286996,shininess:14,emissive:0x001647,side:T.DoubleSide});
@@ -90,8 +89,6 @@ function init3D(){
  rigScene.add(new T.AmbientLight(0xd2e8ff,.71));
  const sun=new T.DirectionalLight(0xe9faff,2.75);sun.position.set(2,-4,9);rigScene.add(sun);
  const backLight=new T.DirectionalLight(0xb9eaff,2.3);backLight.position.set(1,4,5);rigScene.add(backLight);
- const hemi=new T.HemisphereLight(0xf6faff,0xb3bbc9,1.23);hemi.position.set(0,0,1);scene.add(hemi);
- light(4,-5,8,0xfffcf9,2.12);light(-3,2,4,0xdbebff,2.0);light(1,4,1,0xe6eeff,.58);
  floor=new T.Mesh(new T.PlaneGeometry(110,110),new T.ShaderMaterial({
   uniforms:{center:{value:new V()},foot1:{value:new V()},foot2:{value:new V()},scale:{value:1},trail:{value:0},num:{value:0},feet:{value:Array.from({length:20},()=>new V())}},
   vertexShader:'varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}',
@@ -147,34 +144,30 @@ function init3D(){
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();play(false);message(tr('3D 上下文中断，等待恢复…','Restoring 3D view…'))});
  canvas.addEventListener('webglcontextrestored',()=>{message('');draw()});
 }
-// Classify the original rigid parts. Local masks stay attached to each moving link.
-function surface(robot,name,c){
- const alloy=[0xd6dce4,.34,.38], white=[0xf3f5f8,.42,.09], rubber=[0x20242b,.67,.06];
- let finish,mask='';
- if(robot==='h2'){
-  finish=/ankle_pitch|waist_|head_pitch|wrist_yaw|hip_pitch|shoulder_pitch/.test(name)?rubber:alloy;
-  if(name.includes('head_yaw'))mask='vLink.x > 0.046 && vLink.z < 0.04';
- }else if(robot==='x2'){
-  finish=c<.42||name==='pelvis'?rubber:white;
-  if(name.includes('ankle_roll')){
-   finish=[0xffbf0b,.43,.06];mask='vLink.z < -0.058';
-  }
-  if(name.includes('head_pitch')){
-   finish=white;mask='vLink.z < 0.052 && vLink.x > -0.014';
-  }
- }else finish=c<.42?[0x28303b,.46,.25]:[c>.75?0xe7ecf2:0xdde3ea,.54,.18];
- const [color,roughness,metalness]=finish;
- const material=new T.MeshStandardMaterial({color,roughness,metalness,side:T.DoubleSide});
- if(mask){
-  material.customProgramCacheKey=()=>mask;
-  material.onBeforeCompile=program=>{
-   const varying='varying vec3 vLink;\n';
-   program.vertexShader=varying+program.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLink=position;');
-   program.fragmentShader=varying+program.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n if('+mask+') diffuseColor.rgb=vec3(.008,.011,.016);')
-    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n if('+mask+') roughnessFactor='+(name.includes('ankle')?'0.8':'0.22')+';');
-  };
- }
- return material;
+// Reuse the exported MuJoCo color and the same lighting equation as the video.
+function surface(rgba){
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,
+  uniforms:{baseRGBA:{value:new T.Vector4(...rgba)}},
+  vertexShader:`
+   varying vec3 N;
+   void main(){
+    N=mat3(modelMatrix)*normal;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   varying vec3 N;
+   uniform vec4 baseRGBA;
+   void main(){
+    vec3 eye=normalize(vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]));
+    vec3 n=normalize(N);
+    if(dot(n,eye)<0.)n=-n;
+    vec3 light=normalize(vec3(-.6,-.25,.86)+eye*.45);
+    float d=clamp(.48+.49*max(0.,dot(n,light))+.14*n.z+.1*dot(n,eye),.31,1.07);
+    float shine=.26*pow(max(0.,dot(n,normalize(eye+light))),25.)+.09*pow(1.-max(dot(n,eye),0.),3.);
+    gl_FragColor=vec4(baseRGBA.rgb*d+vec3(shine),baseRGBA.a);
+   }`
+ });
 }
 async function getModel(b){
  if(modelCache.has(b))return modelCache.get(b);
@@ -185,7 +178,7 @@ async function getModel(b){
   geom.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,part.off,part.n*3),3));
   geom.setIndex(new T.BufferAttribute(new (part.indexBytes===4?Uint32Array:Uint16Array)(buf,part.off+part.n*12,part.idx),1));
   geom.computeVertexNormals();geom.computeBoundingSphere();
-  const mat=surface(b,nodes[part.node].name,part.c);
+  const mat=surface(part.rgba);
   const mesh=new T.Mesh(geom,mat),holo=new T.Mesh(geom,shade);
   for(const x of [mesh,holo]){x.matrixAutoUpdate=false;x.frustumCulled=false}
   root.add(mesh);ghost.add(holo);return {...part,mesh,holo};
