@@ -1,5 +1,5 @@
 // Independent of the host page's training panels and video observers.
-const asset = path => new URL(path+'?v=native32-v4', import.meta.url);
+const asset = path => new URL(path+(path==='panel.css'?'?v=native32-v5':'?v=native32-v4'), import.meta.url);
 const read = async path => {
   const response = await fetch(asset(path));
   if (!response.ok) throw Error(path + ' ' + response.status);
