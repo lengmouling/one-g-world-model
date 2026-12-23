@@ -484,19 +484,18 @@ function redrawGraph(){
 }
 function draw(paint=true){
  if(!state.data||!chart)return;
- const {b,t,h}=state;
+ const {b,t}=state;
  if(state.idle){
   $('phase').textContent=title[b]+tr('  ·  待机','  ·  Standby');
   $('current').textContent='—';
   $('timeline').value=0;fill($('timeline'));
   $('frame').textContent='0';$('seconds').textContent='0.00 s';
   $('timeline').setAttribute('aria-valuetext',tr('待机','Standby'));
-  $('formula').textContent=tr('回放结束，已回到默认站姿。拖动时间轴可查看任意一帧。','Playback complete. Scrub the timeline to inspect any recorded frame.');
   $('back').disabled=true;$('forward').disabled=false;
   $('cursor')?.setAttribute('visibility','hidden');
   if(paint)render3D();return;
  }
- const {actual,source,target,trail,elapsed}=playbackFrame(state);
+ const {actual,source}=playbackFrame(state);
  $('phase').textContent=title[b]+'  ·  '+localize(state.data.label);
  $('back').disabled=t===0;$('forward').disabled=t===limit();
  $('timeline').value=t;fill($('timeline'));
@@ -504,13 +503,6 @@ function draw(paint=true){
  const seconds=(actual*.02).toFixed(2);
  $('seconds').textContent=seconds+' s';
  $('timeline').setAttribute('aria-valuetext',tr('第 '+actual+' 帧，'+seconds+' 秒','Frame '+actual+', '+seconds+' s'));
- if(!trail||actual===target){
-  $('formula').textContent=tr('从第 '+source+' 帧预测 '+h+' 步，与第 '+target+' 帧仿真真值对照。','Forecast from frame '+source+' compared with simulation at frame '+target+'.');
- }else if(elapsed>0){
-  $('formula').textContent=tr('保留第 '+source+' 帧的预测，实体还需 '+(target-actual)+' 帧到达目标时刻。','Forecast held at frame '+source+'. '+(target-actual)+' frames until the target.');
- }else{
-  $('formula').textContent=tr('蓝影为未来预测，曲线显示第 '+target+' 帧的预测误差。','The curve shows the forecast error at frame '+target+'.');
- }
  // Scores and the chart refer to the final prediction, not the elapsed tail.
  const val=chart.values[source];
  $('current').textContent=val.toFixed(2);
