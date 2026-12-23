@@ -1,5 +1,5 @@
 // Independent of the host page's training panels and video observers.
-const asset = path => new URL(path+(path==='panel.css'?'?v=native32-v5':'?v=native32-v4'), import.meta.url);
+const asset = path => new URL(path+(/^(panel\.|cache\/)/.test(path)?'?v=locked1':'?v=native32-v4'), import.meta.url);
 const read = async path => {
   const response = await fetch(asset(path));
   if (!response.ok) throw Error(path + ' ' + response.status);
@@ -20,7 +20,7 @@ class OneGReplay extends HTMLElement {
     try {
       if (!window.DecompressionStream || !window.WebGL2RenderingContext) throw Error('3D unavailable');
       const [html, css, index, player] = await Promise.all([
-        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=robot-view1'), import('./three.min.js')
+        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=locked1'), import('./three.min.js')
       ]);
       const root = this.attachShadow({mode:'open'});
       root.innerHTML = '<style>'+css+'</style>'+html;

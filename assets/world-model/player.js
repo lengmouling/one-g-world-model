@@ -71,6 +71,12 @@ async function track(id,b,priority='high'){
  const gt=new Float32Array(buf,0,m.total*36),pred=new Float32Array(buf,m.total*36*4,n*32*36);
  const scores=new Float32Array(buf,(m.total+n*32)*36*4,n*32*5);
  const data={...m,id,gt,pred,scores,truth(t){return gt.subarray(t*36,(t+1)*36)},future(t,h){const i=(32*t+h-1)*36;return pred.subarray(i,i+36)}};
+ // Match the fixed camera in the cached clip, centered over the whole path.
+ data.center=[0,1].map(axis=>{
+  let lo=Infinity,hi=-Infinity;
+  for(let i=axis;i<gt.length;i+=36){lo=Math.min(lo,gt[i]);hi=Math.max(hi,gt[i])}
+  return (lo+hi)/2;
+ });
  motionCache.set(id,data);return data;
 }
 const scene=new T.Scene(), rigScene=new T.Scene(), camera=new T.PerspectiveCamera(31,1,.015,75);
@@ -81,7 +87,7 @@ function heading(p){
  const [, , ,w,x,y,z]=p;
  return Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
 }
-const view={preset:null,theta:Math.PI/4,el:.145,zoom:1,follow:true,x:0,y:0};
+const view={preset:null,theta:Math.PI/4,el:.145,zoom:1,follow:false,x:0,y:0};
 let renderer, target, screenScene, screenCamera, screenMat, floor, W=0,H=0,dpr=1;
 // Composite lit geometry once per pose, with an independent depth buffer per time.
 const shade=new T.MeshPhongMaterial({color:0x0997ff,specular:0x286996,shininess:14,emissive:0x001647,side:T.DoubleSide});
@@ -280,7 +286,7 @@ function render3D(f=0){
  }
  let dist=trail||idle?12:distance;
  let r=dist*Math.cos(v.el);
- if(v.preset)v.theta=offsets[v.preset]-heading(p);
+ if(v.follow&&v.preset)v.theta=offsets[v.preset]-heading(p);
  cam.position.set(cx+r*Math.cos(v.theta),cy-r*Math.sin(v.theta),cz+dist*Math.sin(v.el));
  cam.lookAt(cx,cy,cz);cam.updateMatrixWorld();axes(cam);
  u.num.value=trail?num*2:0;
@@ -320,17 +326,19 @@ function message(s){$('message').textContent=s;$('message').hidden=!s}
 function setAngle(angle){
  cancelReturn();leaveStream();
  view.preset=angle;
- view.follow=true;
- $('follow').setAttribute('aria-pressed','true');
+ const p=state.idle?state.model.meta.standby.pose:state.data.truth(playbackFrame(state).actual);
+ view.theta=offsets[angle]-heading(p);
+ if(!view.follow)[view.x,view.y]=state.idle?p:state.data.center;
  view.el=angle==='angle'?.145:.065;
  mark('[data-angle]','angle',angle);draw()
 }
 function reset(render=true){
  if(!state.data)return;
- view.preset=null;view.zoom=DEFAULT_ZOOM;view.follow=true;
+ view.preset=null;view.zoom=DEFAULT_ZOOM;
  const q=state.model.meta.standby.pose;
  const yaw=heading(q);
- $('follow').setAttribute('aria-pressed','true');view.theta=state.idle?-yaw:-state.data.yaw*Math.PI/180;view.el=state.idle?.10:Math.PI/18;mark('[data-angle]','angle','');if(render)draw()
+ [view.x,view.y]=state.idle?q:state.data.center;
+ view.theta=state.idle?-yaw:-state.data.yaw*Math.PI/180;view.el=state.idle?.10:Math.PI/18;mark('[data-angle]','angle','');if(render)draw()
 }
 function setScenes(b,clip){
  mark('[data-robot]','robot',b);
@@ -378,7 +386,7 @@ async function change(b,clip){
   const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   chart=null;
   Object.assign(state,{b,clip,t,model,data,max});
-  loadingRequest=false;if(!view.preset)reset(false);refresh();message('');
+  loadingRequest=false;if(!view.preset)reset(false);else [view.x,view.y]=data.center;refresh();message('');
   host.dataset.ready=data.id;
   if(again)play(true);
  }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
@@ -438,7 +446,7 @@ function leaveStream(){
  }else stream.stop();
 }
 function fixedCamera(){
- return !view.preset&&state.mode==='trail'&&state.h===32&&view.follow&&view.zoom===DEFAULT_ZOOM&&
+ return !view.preset&&state.mode==='trail'&&state.h===32&&!view.follow&&view.x===state.data.center[0]&&view.y===state.data.center[1]&&view.zoom===DEFAULT_ZOOM&&
         view.theta===-state.data.yaw*Math.PI/180&&view.el===Math.PI/18&&W/H>=.91&&W/H<=2;
 }
 function maybeStartMedia(){
@@ -454,7 +462,7 @@ function play(run){
  }
  if(state.idle||state.t>=limit()){
   const idle=state.idle;setIdle(false);state.t=position=0;
-  if(idle&&!view.preset)reset(false);
+  if(idle){if(view.preset)[view.x,view.y]=state.data.center;else reset(false)}
   draw(false);
  }
  if(!maybeStartMedia()){stream.stop();startWebGL()}
@@ -475,7 +483,7 @@ function tick(now){
 function seek(t){
  if(!state.data||loadingRequest)return;
  play(false);stream.stop();
- if(state.idle){setIdle(false);if(!view.preset)reset(false)}
+ if(state.idle){setIdle(false);if(view.preset)[view.x,view.y]=state.data.center;else reset(false)}
  state.t=position=clamp(Math.round(t),0,limit());draw()
 }
 function fill(el){
@@ -566,11 +574,14 @@ function handleInput(){
  $('follow').onclick=()=>{
   if(!state.data)return;
   cancelReturn();leaveStream();
-  let p=state.idle?state.model.meta.standby.pose:state.data.truth(playbackFrame(state).actual);
+  if(view.follow){
+   const p=state.idle?state.model.meta.standby.pose:state.path.subarray(2*state.t);
+   view.x=p[0];view.y=p[1];
+  }
   if(view.follow&&view.preset){
    view.preset=null;mark('[data-angle]','angle','');
   }
-  view.x=p[0];view.y=p[1];view.follow=!view.follow;$('follow').setAttribute('aria-pressed',view.follow);draw()
+  view.follow=!view.follow;$('follow').setAttribute('aria-pressed',view.follow);draw()
  };
  function expand(){cancelReturn();leaveStream();const yes=$('lab').classList.toggle('max'),b=$('expandView');b.innerHTML=icon(yes?'shrink':'expand');host.toggleAttribute('expanded',yes);b.title=localize(yes?'还原视口':'放大视口');b.setAttribute('aria-label',b.title);resize()}
  $('expandView').onclick=expand;

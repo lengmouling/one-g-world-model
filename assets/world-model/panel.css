@@ -63,7 +63,7 @@ input[type=range]::-moz-range-thumb{width:8px;height:8px;background:white;border
 .views:before{order:2;content:"";width:1px;height:17px;background:var(--line)}
 .viewGroup{gap:2px}
 #follow{order:3}
-#follow[aria-pressed=true]{background:transparent}
+#follow[aria-pressed=true]{background:#eaf2ff;color:#185cdf}
 #axes{left:12px;bottom:9px;width:64px;height:64px;pointer-events:none}
 #message{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;color:#61718a;background:#f7f9fded;text-align:center;padding:36px}
 #message[hidden]{display:none}
