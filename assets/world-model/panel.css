@@ -19,10 +19,8 @@ svg:not(#curve){width:18px;height:18px;stroke:currentColor;stroke-width:1.85;str
 .tools{height:clamp(68px,8.6vh,88px);padding:0 var(--pad);border-bottom:1px solid var(--line);gap:10px}
 .legend{gap:clamp(17px,2vw,38px)}
 .legend>span{gap:9px;font-size:14px;font-weight:550}
-.legend small{font-size:13px;color:var(--muted);font-weight:450}
 .legend i{display:block;width:13px;height:13px;background:linear-gradient(135deg,#8a99ad,#374458);border-radius:50%}
 .legend i.wm{background:#6196fc75;border:1.7px solid #3578ff}
-#forecast{color:var(--blue);font-weight:550}
 .workspace{display:grid;grid-template-columns:clamp(234px,18.2vw,300px) minmax(0,1fr) clamp(296px,23.1vw,393px);height:clamp(494px,calc(100svh - clamp(82px,11.7vh,128px) - clamp(68px,8.6vh,88px) - clamp(96px,12.5vh,126px) - 62px),830px)}
 aside{min-width:0;padding:clamp(22px,3.5vh,42px) var(--pad);display:flex;flex-direction:column;line-height:1.5}
 .settings{border-right:1px solid var(--line);justify-content:flex-start}
@@ -119,7 +117,7 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
 }
 @media(max-width:1020px){
 .workspace{grid-template-columns:200px minmax(0,1fr) 236px}
-.action{font-size:13px;padding:7px}.action img{width:34px}.identity{gap:12px}.model,.platform,.legend small:not(#forecast){display:none}
+.action{font-size:13px;padding:7px}.action img{width:34px}.identity{gap:12px}.model,.platform{display:none}
 .viewActions{top:13px;right:10px}.phase{top:21px;left:14px}#axes{display:none}.views button{min-width:44px;padding:0 8px}
 }
 @media(max-width:870px){
@@ -196,7 +194,7 @@ select{border:1px solid var(--border);border-radius:8px;padding:9px 33px 9px 13p
 .segments button[aria-pressed=true],#robots button[aria-pressed=true],#speeds button[aria-pressed=true]{color:var(--ink);background:white;box-shadow:0 1px 5px #15162f17;font-weight:600}
 #robots button[aria-pressed=true]{color:white;background:var(--blue)}
 .legend{gap:19px}
-.legend>span,.legend small{font-size:13px;white-space:nowrap;gap:6px}
+.legend>span{font-size:13px;white-space:nowrap;gap:6px}
 .legend i{width:10px;height:10px}
 .legend i.wm{background:#83bbff;border:1px solid #468df0}
 .action{border-radius:12px;border-color:transparent;background:#f7f8fa;font-size:14px;font-weight:500}
@@ -246,7 +244,6 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  .action img{width:29px}
 }
 @media(max-width:990px){
- .legend small{display:none}
  .tools{padding-inline:14px}
  .legend>span{font-size:12px}
  .action .check{display:none}
@@ -256,7 +253,6 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  .lab{border-radius:18px}
  .tools{display:grid;grid-template-columns:1fr auto;gap:10px;height:auto;padding:14px}
  .legend{grid-row:2;grid-column:1/-1;justify-content:center}
- .legend small{display:inline}
  #robots{justify-self:start}
  .segments button,#robots button{font-size:12px;min-width:37px;padding:0 9px}
  .transport{gap:16px;height:84px}
@@ -284,7 +280,7 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
  #robots,#modes{justify-content:space-between}
  #robots button,#modes button{flex:1;height:29px}
  .legend{order:3;gap:11px}
- .legend>span,.legend small{font-size:11px}
+ .legend>span{font-size:11px}
 }
 
 .stats{font-size:12px;line-height:1.3;grid-template-columns:44% 56%}
@@ -293,7 +289,7 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
 @media(min-width:871px) and (max-width:1100px){.stats{font-size:11px}.stats strong{font-size:18px}}
 @media(max-width:400px){
  .legend{gap:8px}
- .legend>span,.legend small{font-size:10px}
+ .legend>span{font-size:10px}
  .tools{padding:9px;gap:7px}
  .stage{height:clamp(284px,41svh,370px)}
  .timeBlock{width:100%}

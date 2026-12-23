@@ -487,7 +487,7 @@ function draw(paint=true){
  const {b,t,h}=state;
  if(state.idle){
   $('phase').textContent=title[b]+tr('  ·  待机','  ·  Standby');
-  $('current').textContent='—';$('forecast').textContent='';
+  $('current').textContent='—';
   $('timeline').value=0;fill($('timeline'));
   $('frame').textContent='0';$('seconds').textContent='0.00 s';
   $('timeline').setAttribute('aria-valuetext',tr('待机','Standby'));
@@ -496,7 +496,7 @@ function draw(paint=true){
   $('cursor')?.setAttribute('visibility','hidden');
   if(paint)render3D();return;
  }
- const {actual,source,target,trail,elapsed,layers}=playbackFrame(state);
+ const {actual,source,target,trail,elapsed}=playbackFrame(state);
  $('phase').textContent=title[b]+'  ·  '+localize(state.data.label);
  $('back').disabled=t===0;$('forward').disabled=t===limit();
  $('timeline').value=t;fill($('timeline'));
@@ -504,7 +504,6 @@ function draw(paint=true){
  const seconds=(actual*.02).toFixed(2);
  $('seconds').textContent=seconds+' s';
  $('timeline').setAttribute('aria-valuetext',tr('第 '+actual+' 帧，'+seconds+' 秒','Frame '+actual+', '+seconds+' s'));
- $('forecast').textContent=layers.map(l=>'+'+l.step).join(' / ')+tr(' 步',h===1?' step':' steps');
  if(!trail||actual===target){
   $('formula').textContent=tr('从第 '+source+' 帧预测 '+h+' 步，与第 '+target+' 帧仿真真值对照。','Forecast from frame '+source+' compared with simulation at frame '+target+'.');
  }else if(elapsed>0){
