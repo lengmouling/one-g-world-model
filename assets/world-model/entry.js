@@ -20,7 +20,7 @@ class OneGReplay extends HTMLElement {
     try {
       if (!window.DecompressionStream || !window.WebGL2RenderingContext) throw Error('3D unavailable');
       const [html, css, index, player] = await Promise.all([
-        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=native32-v4'), import('./three.min.js')
+        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=preload1'), import('./three.min.js')
       ]);
       const root = this.attachShadow({mode:'open'});
       root.innerHTML = '<style>'+css+'</style>'+html;

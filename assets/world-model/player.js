@@ -1,5 +1,5 @@
 import {blendPose,followPath} from './motion.js';
-import {createStream} from './playback.js';
+import {createStream} from './playback.js?v=preload1';
 import {lastTick, playbackFrame} from './timing.js';
 
 export async function mount(root,INDEX,asset,isEnglish){
@@ -53,9 +53,9 @@ function mark(selector,attr,value){
 }
 const modelCache=new Map(), motionCache=new Map();
 const requests=new Map();
-async function unpack(name){
+async function unpack(name,priority='high'){
  if(!requests.has(name)){
-  const promise=fetch(asset((/-(dance1|gym2)$/.test(name)?'complete/':'data/')+name+'.bin')).then(response=>{
+  const promise=fetch(asset((/-(dance1|gym2)$/.test(name)?'complete/':'data/')+name+'.bin'),{priority}).then(response=>{
    if(!response.ok) throw Error(name+' '+response.status);
    return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   }).finally(()=>requests.delete(name));
@@ -64,9 +64,9 @@ async function unpack(name){
  return requests.get(name);
 }
 // Pose layout: pelvis xyz (m), wxyz, 29 canonical joint angles (rad).
-async function track(id,b){
+async function track(id,b,priority='high'){
  if(motionCache.has(id))return motionCache.get(id);
- const m=INDEX[b].traces[id],n=m.n,buf=await unpack(id);
+ const m=INDEX[b].traces[id],n=m.n,buf=await unpack(id,priority);
  if(buf.byteLength!==4*(m.total*36+n*32*41))throw Error("轨迹长度与索引不一致");
  const gt=new Float32Array(buf,0,m.total*36),pred=new Float32Array(buf,m.total*36*4,n*32*36);
  const scores=new Float32Array(buf,(m.total+n*32)*36*4,n*32*5);
@@ -169,11 +169,22 @@ function surface(rgba){
    }`
  });
 }
-async function getModel(b){
- if(modelCache.has(b))return modelCache.get(b);
- let buf=await unpack(b),meta=INDEX[b],root=new T.Group(),ghost=new T.Group();
+function getModel(b,priority='high'){
+ if(!modelCache.has(b)){
+  modelCache.set(b,buildModel(b,priority).catch(error=>{modelCache.delete(b);throw error}));
+ }
+ return modelCache.get(b);
+}
+async function buildModel(b,priority){
+ let buf=await unpack(b,priority),meta=INDEX[b],root=new T.Group(),ghost=new T.Group();
  const nodes=meta.nodes.map(n=>({...n,pos:new V(...n.p),base:new Q(...n.q),ax:new V(...n.axis),rot:new Q(),local:new T.Matrix4(),mat:new T.Matrix4()}));
- const parts=meta.parts.map(part=>{
+ const parts=[];
+ let slice=performance.now();
+ for(const part of meta.parts){
+  if(priority==='low' && performance.now()-slice>6){
+   await new Promise(resolve=>setTimeout(resolve,12));
+   slice=performance.now();
+  }
   const geom=new T.BufferGeometry();
   geom.setAttribute('position',new T.BufferAttribute(new Float32Array(buf,part.off,part.n*3),3));
   geom.setIndex(new T.BufferAttribute(new (part.indexBytes===4?Uint32Array:Uint16Array)(buf,part.off+part.n*12,part.idx),1));
@@ -181,9 +192,9 @@ async function getModel(b){
   const mat=surface(part.rgba);
   const mesh=new T.Mesh(geom,mat),holo=new T.Mesh(geom,shade);
   for(const x of [mesh,holo]){x.matrixAutoUpdate=false;x.frustumCulled=false}
-  root.add(mesh);ghost.add(holo);return {...part,mesh,holo};
- });
- const model={root,ghost,nodes,parts,meta};modelCache.set(b,model);return model;
+  root.add(mesh);ghost.add(holo);parts.push({...part,mesh,holo});
+ }
+ return {root,ghost,nodes,parts,meta};
 }
 const pos=new V(),quat=new Q(),one=new V(1,1,1);
 function pose(robot,p,holo=false){
@@ -318,9 +329,34 @@ function setScenes(b,clip){
  buttons('[data-clip]','clip',w=>{if(w!==state.clip||loadingRequest)change(b,w)});
 }
 function trace(b,w){return b+'-'+w}
+// The initial pose gets first use of the network. Prepare all other replays
+// in the background, prioritizing the selected robot on each pass.
+async function warmReplays(){
+ if(navigator.connection?.saveData)return;
+ const queue=[];
+ for(const b of Object.keys(INDEX)){
+  if(b!==state.b)queue.push({b,run:()=>getModel(b,'low')});
+  for(const id of Object.keys(INDEX[b].traces)){
+   if(id===state.data.id)continue;
+   queue.push({b,run:()=>track(id,b,'low')},{b,run:()=>stream.prepare(id,'low')});
+  }
+ }
+ async function worker(){
+  while(queue.length){
+   const at=queue.findIndex(task=>task.b===state.b);
+   const [task]=queue.splice(Math.max(0,at),1);
+   try{await task.run()}catch{ /* demand loading retries failed requests */ }
+  }
+ }
+ await Promise.all([worker(),worker(),worker()]);
+}
+let requestedPlay=false;
 async function change(b,clip){
- loadingRequest=true;const ticket=++loading,again=state.running;play(false);
- setScenes(b,clip);message(tr('载入 ','Loading ')+title[b]+'…');
+ if(!loadingRequest)requestedPlay=state.running;
+ loadingRequest=true;const ticket=++loading,again=requestedPlay;play(false);
+ setScenes(b,clip);message('');
+ const pending=setTimeout(()=>{if(ticket===loading)message(tr('载入 ','Loading ')+title[b]+'…')},180);
+ stream.prepare(trace(b,clip)).catch(()=>{});
  try{
   const [model,data]=await Promise.all([getModel(b),track(trace(b,clip),b)]);
   if(ticket!==loading)return;
@@ -329,14 +365,14 @@ async function change(b,clip){
   if(state.model){scene.remove(state.model.root);rigScene.remove(state.model.ghost)}
   scene.add(model.root);rigScene.add(model.ghost);
   const sameClip=state.data&&state.clip===clip;
-  const preview=sameClip?state.preview:!again;
-  const t=Math.min(sameClip?state.t:(preview?data.hero:0),lastTick(data,state.mode,state.h));
+  const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   chart=null;
-  Object.assign(state,{b,clip,t,model,data,max,preview});
+  Object.assign(state,{b,clip,t,model,data,max});
   loadingRequest=false;reset(false);refresh();message('');
   host.dataset.ready=data.id;
   if(again)play(true);
  }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
+ finally{clearTimeout(pending)}
 }
 function setSpeed(speed){state.speed=Number(speed);stream.speed(state.speed);mark('[data-speed]','speed',state.speed)}
 function limit(){return lastTick(state.data,state.mode,state.h)}
@@ -370,7 +406,7 @@ function endRun(){
  resetTimer=setTimeout(()=>{
   $('scene').style.opacity='0';
   fadeTimer=setTimeout(()=>{
-   stream.stop();state.t=position=0;state.preview=false;
+   stream.stop();state.t=position=0;
    setIdle(true);reset(false);draw();
    $('scene').style.opacity='1';
   },220);
@@ -406,8 +442,8 @@ function play(run){
  if(!run){
   stream.pause();return
  }
- if(state.idle||state.preview||state.t>=limit()){
-  const idle=state.idle;setIdle(false);state.t=position=0;state.preview=false;
+ if(state.idle||state.t>=limit()){
+  const idle=state.idle;setIdle(false);state.t=position=0;
   if(idle)reset(false);
   draw(false);
  }
@@ -430,7 +466,6 @@ function seek(t){
  if(!state.data||loadingRequest)return;
  play(false);stream.stop();
  if(state.idle){setIdle(false);reset(false)}
- state.preview=false;
  state.t=position=clamp(Math.round(t),0,limit());draw()
 }
 function fill(el){
@@ -571,6 +606,7 @@ updateLocale();
 const requested=new URLSearchParams(location.search).get('motion');
 const initial=Object.hasOwn(INDEX.g1.traces,'g1-'+requested)?requested:'move0';
 await change('g1',initial);
+requestAnimationFrame(()=>requestAnimationFrame(warmReplays));
 $('lab').inert=false;host.removeAttribute('aria-busy');
 new MutationObserver(updateLocale).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 new IntersectionObserver(([entry])=>{if(!entry.isIntersecting&&state.running)play(false)}).observe(host);

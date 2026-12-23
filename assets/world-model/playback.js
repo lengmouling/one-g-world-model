@@ -6,7 +6,8 @@ export function createStream(stage, asset, sync, finish, fallback) {
  video.setAttribute('aria-hidden','true');
  video.style.cssText='position:absolute;inset:50% auto auto 50%;height:100%;width:auto;max-width:100%;object-fit:cover;transform:translate(-50%,-50%);pointer-events:none;opacity:0';
  stage.appendChild(video);
- let task,url,ready=false,running=false,token=0,raf=0,callback=0,stall=0;
+ const clips=new Map();
+ let selection=0,url,ready=false,running=false,token=0,raf=0,callback=0,stall=0;
  const stop=()=>{
   ++token;running=false;
   clearTimeout(stall);cancelAnimationFrame(raf);
@@ -17,22 +18,31 @@ export function createStream(stage, asset, sync, finish, fallback) {
   ready=false;
   if(running){stop();fallback()}
  };
+ // Retain the compressed clips, but use only one decoder and object URL.
+ function prepare(name,priority='high'){
+  if(!video.canPlayType('video/mp4'))return Promise.resolve(null);
+  if(!clips.has(name)){
+   const pending=fetch(asset('cache/'+name+'.mp4'),{priority}).then(r=>{
+    if(!r.ok)throw Error('Motion video unavailable');
+    return r.blob();
+   }).catch(error=>{clips.delete(name);throw error});
+   clips.set(name,pending);
+  }
+  return clips.get(name);
+ }
  function preload(name){
   stop();
-  task?.abort();task=new AbortController();ready=false;
-  const {signal}=task;
+  const current=++selection;
+  ready=false;
+  video.onloadeddata=null;
   video.removeAttribute('src');video.load();
-  if(url)URL.revokeObjectURL(url);
-  if(!video.canPlayType('video/mp4'))return;
-  fetch(asset('cache/'+name+'.mp4'),{signal}).then(r=>{
-   if(!r.ok)throw Error('Motion video unavailable');
-   return r.blob();
-  }).then(blob=>{
-   if(signal.aborted)return;
+  if(url){URL.revokeObjectURL(url);url=null}
+  prepare(name).then(blob=>{
+   if(!blob||current!==selection)return;
    url=URL.createObjectURL(blob);
-   video.onloadeddata=()=>{if(!signal.aborted)ready=true};
+   video.onloadeddata=()=>{if(current===selection)ready=true};
    video.src=url;
-  }).catch(()=>{if(!signal.aborted)fail()});
+  }).catch(()=>{if(current===selection)fail()});
  }
  video.onerror=fail;
  video.onended=()=>{if(running){running=false;finish()}};
@@ -61,6 +71,6 @@ export function createStream(stage, asset, sync, finish, fallback) {
   video.play().catch(()=>{if(serial===token)fail()});
   return true;
  }
- return {preload,start,stop,get playing(){return running},get ready(){return ready},
+ return {prepare,preload,start,stop,get playing(){return running},get ready(){return ready},
          speed(s){video.playbackRate=s},pause(){if(running){running=false;clearTimeout(stall);video.pause()}}};
 }
