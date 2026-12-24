@@ -1,5 +1,5 @@
 // Independent of the host page's training panels and video observers.
-const asset = path => new URL(path+(/^(panel\.|cache\/)/.test(path)?'?v=position1':'?v=native32-v4'), import.meta.url);
+const asset = path => new URL(path+(path.startsWith('panel.')?'?v=steady2':'?v=native32-v4'), import.meta.url);
 const read = async path => {
   const response = await fetch(asset(path));
   if (!response.ok) throw Error(path + ' ' + response.status);
@@ -34,7 +34,7 @@ class OneGReplay extends HTMLElement {
     try {
       if (!window.DecompressionStream || !window.WebGL2RenderingContext) throw Error('3D unavailable');
       const [html, css, index, player] = await Promise.all([
-        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=position1'), import('./three.min.js')
+        read('panel.html'), read('panel.css'), read('complete/meta.json'), import('./player.js?v=gl1'), import('./three.min.js')
       ]);
       const root = this.attachShadow({mode:'open'});
       root.innerHTML = '<style>'+css+'</style>'+html;
@@ -43,20 +43,16 @@ class OneGReplay extends HTMLElement {
       console.warn('ONE-G replay',error);
       this.removeAttribute('expanded');
       this.removeAttribute('aria-busy');
-      this.dataset.ready = 'video';
+      this.dataset.ready = 'error';
       const root = this.shadowRoot || this.attachShadow({mode:'open'});
-      root.innerHTML = '<style>video{width:100%;display:block;border-radius:20px}p{font:14px/1.5 var(--font);color:var(--muted);margin:14px 0}</style><video controls muted playsinline preload="none"></video><p></p>';
-      const video = root.querySelector('video');
-      video.poster = asset('cover.jpg');
-      video.src = asset('replay.mp4');
+      root.innerHTML = '<p role="alert"></p>';
       const translate = () => {
         root.querySelector('p').textContent = isEnglish()
-          ? '3D unavailable. Watch the recorded 32-step predictions for G1, H2 and X2 Ultra.'
-          : '当前无法加载 3D 视图，可播放 G1、H2 和 X2 Ultra 的 32 步预测录像。';
+          ? '3D view unavailable. Check WebGL 2 and reload the page.'
+          : '3D 视图加载失败，请检查浏览器是否支持 WebGL 2 后刷新页面。';
       };
       translate();
       new MutationObserver(translate).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
-      playOnView(video,()=>video.play().catch(()=>{}),()=>video.pause());
     }
   }
 }

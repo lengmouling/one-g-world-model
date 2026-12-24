@@ -1,5 +1,4 @@
 import {blendPose,followPath} from './motion.js?v=position1';
-import {createStream} from './playback.js?v=preload1';
 import {lastTick, playbackFrame} from './timing.js';
 
 export async function mount(root,INDEX,asset,isEnglish,playOnView){
@@ -71,7 +70,7 @@ async function track(id,b,priority='high'){
  const gt=new Float32Array(buf,0,m.total*36),pred=new Float32Array(buf,m.total*36*4,n*32*36);
  const scores=new Float32Array(buf,(m.total+n*32)*36*4,n*32*5);
  const data={...m,id,gt,pred,scores,truth(t){return gt.subarray(t*36,(t+1)*36)},future(t,h){const i=(32*t+h-1)*36;return pred.subarray(i,i+36)}};
- // Match the fixed camera in the cached clip, centered over the whole path.
+ // Center the fixed view over the whole path.
  data.center=[0,1].map(axis=>{
   let lo=Infinity,hi=-Infinity;
   for(let i=axis;i<gt.length;i+=36){lo=Math.min(lo,gt[i]);hi=Math.max(hi,gt[i])}
@@ -242,7 +241,6 @@ function axes(cam){
 }
 function resize(){
  if(!renderer)return;
- if(stream.playing)leaveStream();
  const s=$('stage');W=s.clientWidth;H=s.clientHeight;if(!W||!H)return;
  dpr=Math.min(window.devicePixelRatio||1,1.5);
  renderer.setPixelRatio(dpr);renderer.setSize(W,H,false);target.setSize(Math.round(W*dpr),Math.round(H*dpr));
@@ -316,14 +314,13 @@ function render3D(f=0){
 }
 const state={b:'g1',clip:'move0',mode:'trail',h:32,t:155,speed:1,metric:0,data:null,model:null,running:false};
 let loadingRequest=false,chart=null,loading=0,anim=0,stamp=0;
-const stream=createStream($('scene'),asset,syncMedia,endRun,startWebGL);
 $('scene').style.transition='opacity .20s ease-in-out';
 const icon=name=>'<svg><use href="#'+name+'"/></svg>';
 const title={g1:'G1',x2:'X2 Ultra',h2:'H2'};
 const buttons=(selector,name,action)=>root.querySelectorAll(selector).forEach(b=>b.onclick=()=>action(b.dataset[name]));
 function message(s){$('message').textContent=s;$('message').hidden=!s}
 function setAngle(angle){
- cancelReturn();leaveStream();
+
  view.preset=angle;
  const p=state.idle?state.model.meta.standby.pose:state.data.truth(playbackFrame(state).actual);
  view.theta=offsets[angle]-heading(p);
@@ -342,7 +339,19 @@ function reset(render=true){
 function setScenes(b,clip){
  mark('[data-robot]','robot',b);
  const rows=Object.entries(INDEX[b].traces);
- $('sceneList').innerHTML=rows.map(([id,d])=>'<button class="action" data-clip="'+id.split('-')[1]+'" aria-pressed="'+(id===trace(b,clip))+'"><img alt="" src="'+asset('data/'+id+'.png').href+'"><span>' +localize(d.label)+'</span><span class="check">'+icon('ok')+'</span></button>').join('');
+ const list=$('sceneList');
+ // Keep the sidebar mounted. Replacing every button also drops focus and
+ // briefly clears all thumbnails on a platform change.
+ if(!list.children.length){
+  list.innerHTML=rows.map(([id])=>'<button class="action" data-clip="'+id.split('-')[1]+'"><img alt=""><span></span><span class="check">'+icon('ok')+'</span></button>').join('');
+ }
+ for(const button of list.children){
+  const id=trace(b,button.dataset.clip),src=asset('data/'+id+'.png').href;
+  const img=button.querySelector('img');
+  if(img.src!==src)img.src=src;
+  button.querySelector('span').textContent=localize(INDEX[b].traces[id].label);
+  button.setAttribute('aria-pressed',String(button.dataset.clip===clip));
+ }
  buttons('[data-clip]','clip',w=>{if(w!==state.clip||loadingRequest)change(b,w)});
 }
 function trace(b,w){return b+'-'+w}
@@ -355,7 +364,7 @@ async function warmReplays(){
   if(b!==state.b)queue.push({b,run:()=>getModel(b,'low')});
   for(const id of Object.keys(INDEX[b].traces)){
    if(id===state.data.id)continue;
-   queue.push({b,run:()=>track(id,b,'low')},{b,run:()=>stream.prepare(id,'low')});
+   queue.push({b,run:()=>track(id,b,'low')});
   }
  }
  async function worker(){
@@ -369,119 +378,82 @@ async function warmReplays(){
 }
 let requestedPlay=false;
 async function change(b,clip){
- if(!loadingRequest)requestedPlay=state.running;
- loadingRequest=true;const ticket=++loading,again=requestedPlay;play(false);
+ if(state.data&&clip!==state.clip)requestedPlay=true;
+ else if(!loadingRequest)requestedPlay=state.running;
+ const sameClip=state.data&&state.clip===clip;
+ const ticket=++loading,again=requestedPlay;
+ loadingRequest=true;
+ // Pause the clock without flashing a temporary play button.
+ cancelAnimationFrame(anim);state.running=false;
  setScenes(b,clip);message('');
- const pending=setTimeout(()=>{if(ticket===loading)message(tr('载入 ','Loading ')+title[b]+'…')},180);
- stream.prepare(trace(b,clip)).catch(()=>{});
+ const pending=setTimeout(()=>{if(!state.data&&ticket===loading)message(tr('载入 ','Loading ')+title[b]+'…')},180);
  try{
   const [model,data]=await Promise.all([getModel(b),track(trace(b,clip),b)]);
   if(ticket!==loading)return;
+  const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   const max=verify(model,data);
-  stream.preload(data.id);setIdle(false);
+  setIdle(false);
   if(state.model){scene.remove(state.model.root);rigScene.remove(state.model.ghost)}
   scene.add(model.root);rigScene.add(model.ghost);
-  const sameClip=state.data&&state.clip===clip;
-  const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   chart=null;
   Object.assign(state,{b,clip,t,model,data,max});
-  loadingRequest=false;if(!view.preset)reset(false);else [view.x,view.y]=data.center;refresh();message('');
+  loadingRequest=false;
+  if(!sameClip){
+   if(!view.preset)reset(false);else [view.x,view.y]=data.center;
+  }
+  host.dataset.playback='webgl';refresh();message('');
   host.dataset.ready=data.id;
-  if(again&&requestedPlay)play(true);
- }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
+  if(again&&requestedPlay)play(true);else updatePlay(false);
+ }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;updatePlay(false);setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
  finally{clearTimeout(pending)}
 }
-function setSpeed(speed){state.speed=Number(speed);stream.speed(state.speed);mark('[data-speed]','speed',state.speed)}
+function setSpeed(speed){state.speed=Number(speed);mark('[data-speed]','speed',state.speed)}
 function limit(){return lastTick(state.data,state.mode,state.h)}
 function setMode(mode){
  const switched=mode!==state.mode;
- if(state.data){cancelReturn();leaveStream()}
  const wasEnd=state.data&&state.t===limit();
  state.mode=mode;
  mark('[data-mode]','mode',mode);
  if(!state.data)return;
+ state.t=Math.min(state.t,limit());
  if(wasEnd)state.t=limit();
+ position=state.t;
  if(switched&&!view.preset)reset(false);
  refresh();
 }
-let resetTimer=0, fadeTimer=0, position=0;
-function cancelReturn(){
- clearTimeout(resetTimer);clearTimeout(fadeTimer);
- $('scene').style.opacity='1';
-}
+let position=0;
 function setIdle(idle){
  state.idle=idle;host.toggleAttribute('standby',idle);
  $('cursor')?.setAttribute('visibility',idle?'hidden':'visible');
 }
-function endRun(){
- cancelAnimationFrame(anim);
- position=state.t=limit();
- state.running=false;updatePlay(false);
- draw();
- // Keep the final real prediction inspectable, then switch presentation
- // state. A scrubbed final frame is never reset automatically.
- resetTimer=setTimeout(()=>{
-  $('scene').style.opacity='0';
-  fadeTimer=setTimeout(()=>{
-   stream.stop();state.t=position=0;
-   setIdle(true);reset(false);draw();
-   $('scene').style.opacity='1';
-  },220);
- },1000);
-}
-function syncMedia(time){
- const t=Math.min(limit(),Math.floor(time*50+.0001));
- if(t===state.t)return;
- position=state.t=t;draw(false);
-}
-function startWebGL(){
- host.dataset.playback='webgl';
- position=state.t;stamp=performance.now();cancelAnimationFrame(anim);
- if(state.running)anim=requestAnimationFrame(tick);
-}
-function leaveStream(){
- if(stream.playing){
-  stream.stop();startWebGL()
- }else stream.stop();
-}
-function matchesVideoCamera(){
- return !view.preset&&state.mode==='trail'&&state.h===32&&view.follow&&view.zoom===DEFAULT_ZOOM&&
-        view.theta===-state.data.yaw*Math.PI/180&&view.el===Math.PI/18&&W/H>=.91&&W/H<=2;
-}
-function maybeStartMedia(){
- if(!matchesVideoCamera()||!stream.start(state.t,state.speed))return false;
- host.dataset.playback='video';return true;
-}
 function play(run){
  if((!state.data||loadingRequest)&&run)return;
- cancelReturn();cancelAnimationFrame(anim);
+ cancelAnimationFrame(anim);
  state.running=run;updatePlay(run);
- if(!run){
-  stream.pause();return
- }
+ if(!run)return;
  if(state.idle||state.t>=limit()){
   const idle=state.idle;setIdle(false);state.t=position=0;
   if(idle){if(view.preset)[view.x,view.y]=state.data.center;else reset(false)}
   draw(false);
  }
- if(!maybeStartMedia()){stream.stop();startWebGL()}
+ position=state.t;stamp=performance.now();
+ anim=requestAnimationFrame(tick);
 }
 function tick(now){
  if(!state.running)return;
  const dt=Math.max(0,Math.min(120,now-stamp));stamp=now;
- position=Math.min(limit(),position+dt*.05*state.speed);
+ // Include the final truth sample before wrapping, even at slow speeds.
+ position=(position+dt*.05*state.speed)%(limit()+1);
  const t=Math.floor(position);
  const changed=t!==state.t;
  state.t=t;
- if(t===limit()){endRun();return}
- if(maybeStartMedia())return;
  if(changed)draw(false);
  render3D(position-t);
  anim=requestAnimationFrame(tick)
 }
 function seek(t){
  if(!state.data||loadingRequest)return;
- play(false);stream.stop();
+ play(false);
  if(state.idle){setIdle(false);if(view.preset)[view.x,view.y]=state.data.center;else reset(false)}
  state.t=position=clamp(Math.round(t),0,limit());draw()
 }
@@ -513,7 +485,14 @@ function refresh(){
 }
 function redrawGraph(){
  if(!state.data||!chart)return;
- const w=$('plot').clientWidth,h=$('plot').clientHeight;if(!w||!h)return;
+ const w=$('plot').clientWidth,h=$('plot').clientHeight;
+ // Expanded view hides the plot. Its previous SVG belongs to another layout
+ // or clip. ResizeObserver rebuilds the scales and cursor when it returns.
+ if(!w||!h){
+  chart.x=chart.y=null;
+  $('curve').replaceChildren();
+  return;
+ }
  const {values,peak}=chart,n=values.length;
  const a=peak/4,base=10**Math.floor(Math.log10(a)),step=[1,1.25,1.5,2,2.5,3,4,5,6,7.5,8,10].find(i=>i*base>=a)*base;
  const top=16,bottom=h-28,left=31,right=w-12;
@@ -558,10 +537,10 @@ function draw(paint=true){
  // Scores and the chart refer to the final prediction, not the elapsed tail.
  const val=chart.values[source];
  $('current').textContent=val.toFixed(2);
- if($('cursor')){
+ if(chart.x&&chart.y&&$('cursor')){
   $('cursor').setAttribute('transform','translate('+chart.x(source)+' 0)');$('point').setAttribute('transform','translate(0 '+chart.y(val)+')')
  }
- if(paint&&!stream.playing)render3D()
+ if(paint)render3D()
 }
 function handleInput(){
  buttons('[data-robot]','robot',b=>{if(state.b!==b||loadingRequest)change(b,state.clip)});
@@ -569,17 +548,17 @@ function handleInput(){
  $('timeline').oninput=e=>seek(+e.target.value);
  $('toggle').onclick=()=>play(!state.running);$('back').onclick=()=>seek(state.t-1);$('forward').onclick=()=>seek(state.t+1);
  $('metric').onchange=e=>{state.metric=+e.target.value;refresh()};
- $('home').onclick=()=>{cancelReturn();leaveStream();reset()};
+ $('home').onclick=()=>{reset()};
  $('follow').onclick=()=>{
   if(!state.data)return;
-  cancelReturn();leaveStream();
+
   if(view.follow){
    const p=state.idle?state.model.meta.standby.pose:state.path.subarray(2*state.t);
    view.x=p[0];view.y=p[1];
   }
   view.follow=!view.follow;$('follow').setAttribute('aria-pressed',view.follow);draw()
  };
- function expand(){cancelReturn();leaveStream();const yes=$('lab').classList.toggle('max'),b=$('expandView');b.innerHTML=icon(yes?'shrink':'expand');host.toggleAttribute('expanded',yes);b.title=localize(yes?'还原视口':'放大视口');b.setAttribute('aria-label',b.title);resize()}
+ function expand(){const yes=$('lab').classList.toggle('max'),b=$('expandView');b.innerHTML=icon(yes?'shrink':'expand');host.toggleAttribute('expanded',yes);b.title=localize(yes?'还原视口':'放大视口');b.setAttribute('aria-label',b.title);resize()}
  $('expandView').onclick=expand;
  root.addEventListener('keydown',e=>{
   if(e.target.closest('input,select')&&e.key!=='Escape')return;
@@ -602,7 +581,7 @@ function handleInput(){
  canvas.onlostpointercapture=e=>points.delete(e.pointerId);
  canvas.onpointermove=e=>{
   if(!points.has(e.pointerId))return;
-  cancelReturn();leaveStream();
+
   const prev=points.get(e.pointerId),p={x:e.clientX,y:e.clientY};
   if(points.size===1){
    view.preset=null;view.theta-=(p.x-prev.x)*.008;view.el=clamp(view.el+(p.y-prev.y)*.006,.024,1.4);
@@ -614,7 +593,7 @@ function handleInput(){
  };
  canvas.addEventListener('wheel',e=>{
   if(!host.hasAttribute('expanded')&&root.activeElement!==canvas)return;
-  cancelReturn();leaveStream();e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-clamp(e.deltaY,-180,180)*.0016),.46,3.4);render3D()},{passive:false});
+  e.preventDefault();view.zoom=clamp(view.zoom*Math.exp(-clamp(e.deltaY,-180,180)*.0016),.46,3.4);render3D()},{passive:false});
  canvas.ondblclick=$('home').onclick;
  new ResizeObserver(resize).observe($('stage'));
  new ResizeObserver(()=>{redrawGraph();draw()}).observe($('plot'));
