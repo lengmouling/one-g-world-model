@@ -10,7 +10,9 @@
   <meta property="og:image" content="https://lengmouling.github.io/one-g-world-model/assets/world-model/cover.jpg">
   <link rel="icon" type="image/svg+xml" href="assets/brand/one-g-symbol.svg">
   <link rel="stylesheet" href="site.css?v=title1">
-  <script type="module" src="assets/world-model/entry.js?v=gl1"></script>
+  <link rel="modulepreload" href="assets/world-model/three.min.js">
+  <link rel="modulepreload" href="assets/world-model/player.js?v=fast1">
+  <script type="module" src="assets/world-model/entry.js?v=fast1"></script>
   <script src="site.js?v=title2" defer></script>
 </head>
 <body>
@@ -30,7 +32,7 @@
         <h1 data-en="Dynamics prediction with a differentiable world model">可微的动力学世界模型预测</h1>
       </div>
     </div>
-    <one-g-replay>
+    <one-g-replay data-eager>
       <div class="loading" role="status" data-en="Loading motion replay…">正在载入动作回放…</div>
     </one-g-replay>
     <noscript>请启用 JavaScript 和 WebGL 2 查看交互回放。</noscript>

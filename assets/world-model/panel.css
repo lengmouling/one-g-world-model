@@ -325,3 +325,5 @@ h3{margin:0;font-size:16px;letter-spacing:-.02em}
 @media(min-width:651px){
  #robots button[data-robot="x2"]{width:88px}
 }
+
+:host([switching]) #robots [aria-pressed=true],:host([switching]) .action[aria-pressed=true]{cursor:progress}

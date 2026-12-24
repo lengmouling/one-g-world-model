@@ -1,7 +1,8 @@
+import {restoreMesh,readClip} from './packed.js?v=1';
 import {blendPose,followPath} from './motion.js?v=position1';
 import {lastTick, playbackFrame} from './timing.js';
 
-export async function mount(root,INDEX,asset,isEnglish,playOnView){
+export async function mount(root,INDEX,asset,isEnglish,playOnView,unpack,initial){
 const host=root.host;
 const tr=(zh,en)=>isEnglish()?en:zh;
 const strings={
@@ -51,32 +52,23 @@ function mark(selector,attr,value){
  root.querySelectorAll(selector).forEach(b=>b.setAttribute("aria-pressed",String(b.dataset[attr]===String(value))));
 }
 const modelCache=new Map(), motionCache=new Map();
-const requests=new Map();
-async function unpack(name,priority='high'){
- if(!requests.has(name)){
-  const promise=fetch(asset((/-(dance1|gym2)$/.test(name)?'complete/':'data/')+name+'.bin'),{priority}).then(response=>{
-   if(!response.ok) throw Error(name+' '+response.status);
-   return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  }).finally(()=>requests.delete(name));
-  requests.set(name,promise);
- }
- return requests.get(name);
-}
 // Pose layout: pelvis xyz (m), wxyz, 29 canonical joint angles (rad).
-async function track(id,b,priority='high'){
- if(motionCache.has(id))return motionCache.get(id);
- const m=INDEX[b].traces[id],n=m.n,buf=await unpack(id,priority);
- if(buf.byteLength!==4*(m.total*36+n*32*41))throw Error("轨迹长度与索引不一致");
- const gt=new Float32Array(buf,0,m.total*36),pred=new Float32Array(buf,m.total*36*4,n*32*36);
- const scores=new Float32Array(buf,(m.total+n*32)*36*4,n*32*5);
- const data={...m,id,gt,pred,scores,truth(t){return gt.subarray(t*36,(t+1)*36)},future(t,h){const i=(32*t+h-1)*36;return pred.subarray(i,i+36)}};
+function track(id,b,priority='high'){
+ if(!motionCache.has(id)){
+  motionCache.set(id,loadClip(id,b,priority).catch(e=>{motionCache.delete(id);throw e}));
+ }
+ return motionCache.get(id);
+}
+async function loadClip(id,b,priority){
+ const m=INDEX[b].traces[id],clip=readClip(await unpack(id,priority),m);
+ const data={...m,id,...clip},gt=clip.gt;
  // Center the fixed view over the whole path.
  data.center=[0,1].map(axis=>{
   let lo=Infinity,hi=-Infinity;
   for(let i=axis;i<gt.length;i+=36){lo=Math.min(lo,gt[i]);hi=Math.max(hi,gt[i])}
   return (lo+hi)/2;
  });
- motionCache.set(id,data);return data;
+ return data;
 }
 const scene=new T.Scene(), rigScene=new T.Scene(), camera=new T.PerspectiveCamera(31,1,.015,75);
 camera.up.set(0,0,1);
@@ -187,7 +179,7 @@ function getModel(b,priority='high'){
  return modelCache.get(b);
 }
 async function buildModel(b,priority){
- let buf=await unpack(b,priority),meta=INDEX[b],root=new T.Group(),ghost=new T.Group();
+ const meta=INDEX[b],buf=restoreMesh(await unpack(b,priority),meta.parts),root=new T.Group(),ghost=new T.Group();
  const nodes=meta.nodes.map(n=>({...n,pos:new V(...n.p),base:new Q(...n.q),ax:new V(...n.axis),rot:new Q(),local:new T.Matrix4(),mat:new T.Matrix4()}));
  const parts=[];
  let slice=performance.now();
@@ -347,6 +339,7 @@ function setScenes(b,clip){
  }
  for(const button of list.children){
   const id=trace(b,button.dataset.clip),src=asset('data/'+id+'.png').href;
+  button.onpointerenter=button.onfocus=()=>prefetch(b,button.dataset.clip);
   const img=button.querySelector('img');
   if(img.src!==src)img.src=src;
   button.querySelector('span').textContent=localize(INDEX[b].traces[id].label);
@@ -355,36 +348,38 @@ function setScenes(b,clip){
  buttons('[data-clip]','clip',w=>{if(w!==state.clip||loadingRequest)change(b,w)});
 }
 function trace(b,w){return b+'-'+w}
-// The initial pose gets first use of the network. Prepare all other replays
-// in the background, prioritizing the selected robot on each pass.
+// Prime the platform buttons in their display order. A deliberate selection
+// jumps the queue and shares any transfer already in progress.
+const constrained=()=>navigator.connection?.saveData||/2g/.test(navigator.connection?.effectiveType||'');
 async function warmReplays(){
- if(navigator.connection?.saveData)return;
- const queue=[];
- for(const b of Object.keys(INDEX)){
-  if(b!==state.b)queue.push({b,run:()=>getModel(b,'low')});
+ if(constrained())return;
+ const buttons=[...root.querySelectorAll('[data-robot]')];
+ for(const button of buttons){
+  const b=button.dataset.robot;
+  if(b===state.b)continue;
+  try{await Promise.all([getModel(b,'low'),track(trace(b,state.clip),b,'low')])}catch{}
+ }
+ for(const b of [state.b,...Object.keys(INDEX).filter(b=>b!==state.b)]){
   for(const id of Object.keys(INDEX[b].traces)){
-   if(id===state.data.id)continue;
-   queue.push({b,run:()=>track(id,b,'low')});
+   if(constrained())return;
+   try{await track(id,b,'low')}catch{}
   }
  }
- async function worker(){
-  while(queue.length){
-   const at=queue.findIndex(task=>task.b===state.b);
-   const [task]=queue.splice(Math.max(0,at),1);
-   try{await task.run()}catch{ /* demand loading retries failed requests */ }
-  }
- }
- await Promise.all([worker(),worker(),worker()]);
+}
+function prefetch(b,clip){
+ if(constrained()||!state.data)return;
+ getModel(b,'low').catch(()=>{});
+ track(trace(b,clip),b,'low').catch(()=>{});
 }
 let requestedPlay=false;
 async function change(b,clip){
  if(state.data&&clip!==state.clip)requestedPlay=true;
  else if(!loadingRequest)requestedPlay=state.running;
  const sameClip=state.data&&state.clip===clip;
- const ticket=++loading,again=requestedPlay;
+ const ticket=++loading;
  loadingRequest=true;
- // Pause the clock without flashing a temporary play button.
- cancelAnimationFrame(anim);state.running=false;
+ // Keep the current animation live until the requested scene is ready.
+ host.toggleAttribute('switching',!!state.data);
  setScenes(b,clip);message('');
  const pending=setTimeout(()=>{if(!state.data&&ticket===loading)message(tr('载入 ','Loading ')+title[b]+'…')},180);
  try{
@@ -392,6 +387,7 @@ async function change(b,clip){
   if(ticket!==loading)return;
   const t=Math.min(sameClip?state.t:0,lastTick(data,state.mode,state.h));
   const max=verify(model,data);
+  cancelAnimationFrame(anim);state.running=false;
   setIdle(false);
   if(state.model){scene.remove(state.model.root);rigScene.remove(state.model.ghost)}
   scene.add(model.root);rigScene.add(model.ghost);
@@ -403,9 +399,9 @@ async function change(b,clip){
   }
   host.dataset.playback='webgl';refresh();message('');
   host.dataset.ready=data.id;
-  if(again&&requestedPlay)play(true);else updatePlay(false);
- }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;updatePlay(false);setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
- finally{clearTimeout(pending)}
+  if(requestedPlay)play(true);else updatePlay(false);
+ }catch(e){if(ticket!==loading)return;loadingRequest=false;if(!state.data)throw e;updatePlay(state.running);setScenes(state.b,state.clip);message(tr('动作加载失败，请重新选择。','Motion unavailable. Select another.'));console.error(e)}
+ finally{clearTimeout(pending);if(ticket===loading)host.removeAttribute('switching')}
 }
 function setSpeed(speed){state.speed=Number(speed);mark('[data-speed]','speed',state.speed)}
 function limit(){return lastTick(state.data,state.mode,state.h)}
@@ -427,7 +423,8 @@ function setIdle(idle){
  $('cursor')?.setAttribute('visibility',idle?'hidden':'visible');
 }
 function play(run){
- if((!state.data||loadingRequest)&&run)return;
+ if(loadingRequest)requestedPlay=run;
+ if(!state.data&&run)return;
  cancelAnimationFrame(anim);
  state.running=run;updatePlay(run);
  if(!run)return;
@@ -476,7 +473,7 @@ function refresh(){
  }
  $('timeTicks').innerHTML=labels.map(t=>'<button data-time="'+t+'" style="left:'+((t*50-offset)/last*100)+'%">'+t+'s</button>').join('');
  buttons('[data-time]','time',x=>seek(Number(x)*50-offset));
- const values=Array.from({length:data.n},(_,i)=>data.scores[(i*32+h-1)*5+metric]),sorted=[...values].sort((a,b)=>a-b);
+ const values=Array.from({length:data.n},(_,i)=>data.scores[i*5+metric]),sorted=[...values].sort((a,b)=>a-b);
  const unit=metric===2?'°':'cm';root.querySelectorAll('.unit').forEach(e=>e.textContent=unit);
  const q=.95*(sorted.length-1),l=Math.floor(q);
  $('mean').textContent=(values.reduce((a,v)=>a+v,0)/values.length).toFixed(2);
@@ -543,6 +540,9 @@ function draw(paint=true){
  if(paint)render3D()
 }
 function handleInput(){
+ for(const button of root.querySelectorAll('[data-robot]')){
+  button.onpointerenter=button.onfocus=()=>prefetch(button.dataset.robot,state.clip);
+ }
  buttons('[data-robot]','robot',b=>{if(state.b!==b||loadingRequest)change(b,state.clip)});
  buttons('[data-angle]','angle',setAngle);buttons('[data-speed]','speed',setSpeed);buttons('[data-mode]','mode',setMode);
  $('timeline').oninput=e=>seek(+e.target.value);
@@ -602,8 +602,6 @@ function handleInput(){
 host.setAttribute('aria-busy','true');$('lab').inert=true;
 init3D();handleInput();resize();setMode('trail');setSpeed(state.speed);
 updateLocale();
-const requested=new URLSearchParams(location.search).get('motion');
-const initial=Object.hasOwn(INDEX.g1.traces,'g1-'+requested)?requested:'move0';
 await change('g1',initial);
 requestAnimationFrame(()=>requestAnimationFrame(warmReplays));
 $('lab').inert=false;host.removeAttribute('aria-busy');
